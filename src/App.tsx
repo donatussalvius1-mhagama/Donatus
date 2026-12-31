@@ -14,11 +14,7 @@ import { ToastContainer } from './components/Toast';
 import { TopNav } from './components/TopNav';
 import { usePosStore } from './hooks/usePosStore';
 import { ActiveView, Sale, ToastMessage, UserAccount } from './types/pos';
-import {
-  clearSessionUser,
-  getSessionUser,
-  setSessionUser,
-} from './utils/auth';
+import { clearSessionUser, getSessionUser, setSessionUser } from './utils/auth';
 import { downloadJson, generateId } from './utils/format';
 
 export default function App() {
@@ -236,7 +232,6 @@ export default function App() {
             onUpdateProduct={updateProduct}
             onDeleteProduct={deleteProduct}
             onRestockProduct={restockProduct}
-            onBack={goBack}
             onNotify={notify}
           />
         )}
@@ -249,17 +244,12 @@ export default function App() {
             cashierName={currentUser.name}
             onCompleteSale={completeSale}
             onShowReceipt={(sale) => setActiveReceipt(sale)}
-            onBack={goBack}
             onNotify={notify}
           />
         )}
 
         {effectiveView === 'reports_summary' && (
-          <ReportsSummaryView
-            db={db}
-            onNavigate={navigate}
-            onBack={goBack}
-          />
+          <ReportsSummaryView db={db} onNavigate={navigate} />
         )}
 
         {effectiveView === 'expenses' && (
@@ -270,7 +260,6 @@ export default function App() {
             onAddExpense={addExpense}
             onUpdateExpense={updateExpense}
             onDeleteExpense={deleteExpense}
-            onBack={goBack}
             onNotify={notify}
           />
         )}
@@ -282,7 +271,6 @@ export default function App() {
             onAddManualCustomer={addManualCustomer}
             onAddDebtPayment={addDebtPayment}
             onDeleteCustomer={deleteCustomer}
-            onBack={goBack}
             onNotify={notify}
           />
         )}
@@ -294,7 +282,6 @@ export default function App() {
             canVoidSales={isAdmin || currentUser.permissions.canVoidSales}
             onShowReceipt={(sale) => setActiveReceipt(sale)}
             onVoidSale={voidSale}
-            onBack={goBack}
             onNotify={notify}
           />
         )}

@@ -1,4 +1,4 @@
-import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import { ToastMessage } from '../types/pos';
 
 interface ToastContainerProps {
@@ -11,37 +11,38 @@ export function ToastContainer({ toasts, onDismiss }: ToastContainerProps) {
 
   return (
     <div
-      className="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"
+      className="no-print fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm w-[calc(100vw-2.5rem)]"
       aria-live="polite"
     >
       {toasts.map((toast) => {
-        const Icon =
-          toast.tone === 'success'
-            ? CheckCircle2
-            : toast.tone === 'error'
-              ? AlertCircle
-              : Info;
         const toneClasses =
-          toast.tone === 'success'
-            ? 'bg-[#166534] text-white border-[#14532D]'
-            : toast.tone === 'error'
-              ? 'bg-[#991B1B] text-white border-[#7F1D1D]'
-              : 'bg-[#194A78] text-white border-[#123A60]';
+          toast.tone === 'error'
+            ? 'bg-[#FEE2E2] border-[#FCA5A5] text-[#991B1B]'
+            : toast.tone === 'info'
+              ? 'bg-[#E8F1F9] border-[#B8CFE6] text-[#194A78]'
+              : 'bg-[#E3F5E8] border-[#B6E0C3] text-[#14532D]';
 
         return (
           <div
             key={toast.id}
-            className={`pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-lg border shadow-lg text-sm font-medium ${toneClasses}`}
+            role="status"
+            className={`flex items-start gap-2.5 px-4 py-3 rounded-xl border shadow-md text-xs font-medium ${toneClasses}`}
           >
-            <Icon className="w-4 h-4 shrink-0" />
-            <span className="flex-1">{toast.text}</span>
+            {toast.tone === 'error' ? (
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : toast.tone === 'info' ? (
+              <Info className="w-4 h-4 shrink-0 mt-0.5" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            )}
+            <span className="flex-1 leading-relaxed">{toast.text}</span>
             <button
               type="button"
               onClick={() => onDismiss(toast.id)}
-              className="opacity-80 hover:opacity-100 cursor-pointer shrink-0"
+              className="p-0.5 opacity-70 hover:opacity-100 cursor-pointer"
               aria-label="Funga ujumbe"
             >
-              <X className="w-4 h-4" />
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         );

@@ -1,6 +1,6 @@
 {
   "name": "Salvius POS System - Mfumo wa Mauzo",
-  "description": "Mfumo wa kisasa wa mauzo, bidhaa, matumizi, wateja waliokopa na ripoti za biashara kwa Kiswahili.",
+  "description": "Mfumo kamili wa mauzo, bidhaa, matumizi, mikopo ya wateja na ripoti kwa DUKA SALVIUS.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

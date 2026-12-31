@@ -5,16 +5,15 @@ export const BRAND_LOGO_URL =
 
 interface BrandEmblemProps {
   className?: string;
-  padded?: boolean;
 }
 
-export function BrandEmblem({ className = 'w-20 h-20', padded = true }: BrandEmblemProps) {
+export function BrandEmblem({ className = 'w-12 h-12' }: BrandEmblemProps) {
   const [failed, setFailed] = useState(false);
 
   if (failed) {
     return (
       <div
-        className={`${className} rounded-xl bg-white border border-[#D4E0D7] flex items-center justify-center font-display font-extrabold text-[#194A78] text-base select-none`}
+        className={`${className} rounded-xl bg-white text-[#194A78] font-display font-extrabold flex items-center justify-center text-sm shadow-xs border border-[#CBD8CE] shrink-0`}
         aria-label="DUKA SALVIUS"
       >
         DS
@@ -24,13 +23,11 @@ export function BrandEmblem({ className = 'w-20 h-20', padded = true }: BrandEmb
 
   return (
     <div
-      className={`${className} rounded-xl bg-white overflow-hidden flex items-center justify-center shadow-sm border border-white/80 ${
-        padded ? 'p-1' : ''
-      }`}
+      className={`${className} rounded-xl bg-white p-1 flex items-center justify-center shadow-xs border border-[#E3ECE5] shrink-0 overflow-hidden`}
     >
       <img
         src={BRAND_LOGO_URL}
-        alt="DUKA SALVIUS — Bei Bora, Maisha Bora"
+        alt="DUKA SALVIUS"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className="w-full h-full object-contain"

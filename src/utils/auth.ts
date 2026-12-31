@@ -109,7 +109,6 @@ function readStoredUsers(defaultAdminName = 'Donatus Salvius'): StoredUserAccoun
       }
     }
 
-    // Automatically migrate any single-password record created previously into the Admin account
     const legacyRaw = localStorage.getItem(LEGACY_AUTH_KEY);
     if (legacyRaw) {
       const legacy = JSON.parse(legacyRaw) as {
@@ -128,7 +127,8 @@ function readStoredUsers(defaultAdminName = 'Donatus Salvius'): StoredUserAccoun
           hint: typeof legacy.hint === 'string' ? legacy.hint : undefined,
           salt: legacy.salt,
           hash: legacy.hash,
-          createdAt: typeof legacy.updatedAt === 'string' ? legacy.updatedAt : new Date().toISOString(),
+          createdAt:
+            typeof legacy.updatedAt === 'string' ? legacy.updatedAt : new Date().toISOString(),
         };
         saveStoredUsers([migrated]);
         return [migrated];
@@ -266,7 +266,10 @@ export async function verifyLoginByUsername(
   return { user: stripSecrets(target) };
 }
 
-export async function verifyUserPassword(userId: string, candidate: string): Promise<UserAccount | null> {
+export async function verifyUserPassword(
+  userId: string,
+  candidate: string,
+): Promise<UserAccount | null> {
   const users = readStoredUsers();
   const target = users.find((u) => u.id === userId && u.active);
   if (!target) return null;
@@ -318,7 +321,9 @@ export function toggleUserActive(userId: string, active: boolean): boolean {
   const idx = users.findIndex((u) => u.id === userId);
   if (idx === -1) return false;
   if (!active && users[idx].role === 'admin') {
-    const otherActiveAdmins = users.filter((u) => u.id !== userId && u.role === 'admin' && u.active);
+    const otherActiveAdmins = users.filter(
+      (u) => u.id !== userId && u.role === 'admin' && u.active,
+    );
     if (otherActiveAdmins.length === 0) return false;
   }
   users[idx] = { ...users[idx], active };
@@ -331,7 +336,9 @@ export function deleteUserAccount(userId: string): boolean {
   const target = users.find((u) => u.id === userId);
   if (!target) return false;
   if (target.role === 'admin') {
-    const otherActiveAdmins = users.filter((u) => u.id !== userId && u.role === 'admin' && u.active);
+    const otherActiveAdmins = users.filter(
+      (u) => u.id !== userId && u.role === 'admin' && u.active,
+    );
     if (otherActiveAdmins.length === 0) return false;
   }
   saveStoredUsers(users.filter((u) => u.id !== userId));

@@ -50,7 +50,7 @@ export interface SaleItem {
 export interface Sale {
   id: string;
   receiptNo: string;
-  date: string; // ISO timestamp
+  date: string;
   items: SaleItem[];
   subtotal: number;
   discount: number;
@@ -60,9 +60,9 @@ export interface Sale {
   totalCost: number;
   profit: number;
   paymentMethod: PaymentMethod;
-  amountPaid: number; // cash tendered or down payment for credit
+  amountPaid: number;
   changeDue: number;
-  balanceDue: number; // > 0 when sold on credit
+  balanceDue: number;
   paymentRef?: string;
   customerId?: string;
   customerName?: string;
@@ -81,7 +81,7 @@ export interface Expense {
   category: string;
   amount: number;
   paymentMethod: 'cash' | 'mobile' | 'bank';
-  date: string; // YYYY-MM-DD
+  date: string;
   recordedBy: string;
   reference?: string;
   note?: string;
@@ -92,7 +92,7 @@ export interface DebtPayment {
   id: string;
   customerId: string;
   amount: number;
-  date: string; // ISO timestamp
+  date: string;
   method: 'cash' | 'mobile' | 'bank';
   reference?: string;
   note?: string;
@@ -104,7 +104,7 @@ export interface CreditEntry {
   receiptNo?: string;
   description: string;
   amount: number;
-  date: string; // ISO timestamp
+  date: string;
   dueDate?: string;
 }
 

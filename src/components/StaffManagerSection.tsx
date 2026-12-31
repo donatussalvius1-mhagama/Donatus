@@ -34,7 +34,6 @@ export function StaffManagerSection({
 }: StaffManagerSectionProps) {
   const [accounts, setAccounts] = useState<UserAccount[]>(() => getAllAccounts());
 
-  // Add new staff form
   const [name, setName] = useState('');
   const [username, setUsername] = useState('');
   const [role, setRole] = useState<UserRole>('staff');
@@ -46,16 +45,13 @@ export function StaffManagerSection({
   );
   const [creating, setCreating] = useState(false);
 
-  // Inline password reset
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPwd, setResetPwd] = useState('');
   const [resetHint, setResetHint] = useState('');
 
-  // Inline permission editor
   const [permTargetId, setPermTargetId] = useState<string | null>(null);
   const [permDraft, setPermDraft] = useState<UserPermissions>(getDefaultPermissions('staff'));
 
-  // Inline delete confirm
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const refreshAccounts = () => {
@@ -169,7 +165,6 @@ export function StaffManagerSection({
 
   return (
     <div className="space-y-6">
-      {/* Add New Staff Form */}
       <form
         onSubmit={handleCreate}
         className="bg-[#F5F9F6] border border-[#D4E0D7] rounded-xl p-4 sm:p-5 space-y-4"
@@ -303,7 +298,6 @@ export function StaffManagerSection({
         </div>
       </form>
 
-      {/* Accounts List */}
       <div className="space-y-3">
         <h3 className="font-display text-sm font-bold text-[#112233]">
           Akaunti Zilizopo ({accounts.length})
@@ -383,7 +377,6 @@ export function StaffManagerSection({
                       <button
                         type="button"
                         onClick={() => handleToggleActive(acc)}
-                        title={acc.active ? 'Sitisha akaunti' : 'Washa akaunti'}
                         className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium rounded-md cursor-pointer ${
                           acc.active
                             ? 'text-[#B45309] hover:bg-[#FEF3C7]'
@@ -433,7 +426,6 @@ export function StaffManagerSection({
                   </div>
                 </div>
 
-                {/* Inline password reset panel */}
                 {isResetting && (
                   <form
                     onSubmit={handleResetPassword}
@@ -482,7 +474,6 @@ export function StaffManagerSection({
                   </form>
                 )}
 
-                {/* Inline permissions editor */}
                 {isEditingPerms && (
                   <div className="bg-[#F5F9F6] border border-[#D4E0D7] rounded-lg p-3.5 space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">

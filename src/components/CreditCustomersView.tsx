@@ -1,7 +1,7 @@
 import {
+  ArrowDownToLine,
   Banknote,
   Copy,
-  Download,
   FileText,
   Plus,
   Search,
@@ -9,29 +9,36 @@ import {
   X,
 } from 'lucide-react';
 import { FormEvent, useMemo, useState } from 'react';
-import { AddDebtPaymentPayload, AddManualCustomerPayload } from '../hooks/usePosStore';
 import { Customer, ShopSettings } from '../types/pos';
 import {
-  copyTextToClipboard,
+  copyText,
   downloadCsv,
   formatCurrency,
   formatDateSw,
   formatDateTimeSw,
-  isOverdue,
-  toDateInputValue,
+  paymentMethodShort,
+  todayIsoDate,
 } from '../utils/format';
 
 interface CreditCustomersViewProps {
   customers: Customer[];
   settings: ShopSettings;
-  onAddManualCustomer: (payload: AddManualCustomerPayload) => void;
-  onAddDebtPayment: (payload: AddDebtPaymentPayload) => void;
+  onAddManualCustomer: (payload: {
+    name: string;
+    phone: string;
+    address?: string;
+    openingDebt?: number;
+    dueDate?: string;
+    description?: string;
+    notes?: string;
+  }) => Customer;
+  onAddDebtPayment: (
+    customerId: string,
+    payload: { amount: number; method: 'cash' | 'mobile' | 'bank'; reference?: string; note?: string },
+  ) => void;
   onDeleteCustomer: (id: string) => void;
-  onBack: () => void;
   onNotify: (text: string, tone?: 'success' | 'error' | 'info') => void;
 }
-
-type DebtFilter = 'all' | 'owing' | 'overdue' | 'settled';
 
 export function CreditCustomersView({
   customers,
@@ -39,184 +46,156 @@ export function CreditCustomersView({
   onAddManualCustomer,
   onAddDebtPayment,
   onDeleteCustomer,
-  onBack,
   onNotify,
 }: CreditCustomersViewProps) {
+  const sym = settings.currencySymbol;
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<DebtFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'owing' | 'cleared'>('all');
 
   const [addOpen, setAddOpen] = useState(false);
-  const [newName, setNewName] = useState('');
-  const [newPhone, setNewPhone] = useState('');
-  const [newAddress, setNewAddress] = useState('');
-  const [newDebt, setNewDebt] = useState('');
-  const [newDueDate, setNewDueDate] = useState(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14);
-    return toDateInputValue(d);
-  });
-  const [newNotes, setNewNotes] = useState('');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [openingDebt, setOpeningDebt] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [description, setDescription] = useState('');
 
   const [payTarget, setPayTarget] = useState<Customer | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [payMethod, setPayMethod] = useState<'cash' | 'mobile' | 'bank'>('cash');
   const [payRef, setPayRef] = useState('');
-  const [payNote, setPayNote] = useState('');
 
-  const [statementCustomer, setStatementCustomer] = useState<Customer | null>(null);
+  const [statementTarget, setStatementTarget] = useState<Customer | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return customers
       .filter((c) => {
-        const overdue = c.balance > 0 && isOverdue(c.lastDueDate);
-        if (filter === 'owing' && c.balance <= 0) return false;
-        if (filter === 'overdue' && !overdue) return false;
-        if (filter === 'settled' && c.balance > 0) return false;
-        if (q) {
-          return (
-            c.name.toLowerCase().includes(q) ||
-            c.phone.toLowerCase().includes(q) ||
-            (c.address || '').toLowerCase().includes(q)
-          );
+        if (statusFilter === 'owing' && c.balance <= 0) return false;
+        if (statusFilter === 'cleared' && c.balance > 0) return false;
+        if (
+          q &&
+          !c.name.toLowerCase().includes(q) &&
+          !c.phone.toLowerCase().includes(q)
+        ) {
+          return false;
         }
         return true;
       })
       .sort((a, b) => b.balance - a.balance);
-  }, [customers, search, filter]);
+  }, [customers, search, statusFilter]);
 
-  const summary = useMemo(() => {
-    const totalBalance = customers.reduce((s, c) => s + c.balance, 0);
-    const totalPaid = customers.reduce((s, c) => s + c.totalPaid, 0);
-    const owingCount = customers.filter((c) => c.balance > 0).length;
-    const overdueCount = customers.filter((c) => c.balance > 0 && isOverdue(c.lastDueDate)).length;
-    return { totalBalance, totalPaid, owingCount, overdueCount };
-  }, [customers]);
+  const totalDebt = customers.reduce((s, c) => s + c.totalDebt, 0);
+  const totalPaid = customers.reduce((s, c) => s + c.totalPaid, 0);
+  const totalBalance = customers.reduce((s, c) => s + c.balance, 0);
 
-  const handleCreateCustomer = (e: FormEvent) => {
+  const handleAddCustomer = (e: FormEvent) => {
     e.preventDefault();
-    if (!newName.trim()) {
-      onNotify('Tafadhali weka jina la mteja.', 'error');
+    if (!name.trim()) {
+      onNotify('Weka jina la mteja.', 'error');
       return;
     }
     onAddManualCustomer({
-      name: newName,
-      phone: newPhone,
-      address: newAddress,
-      openingDebt: Number(newDebt) || 0,
-      dueDate: Number(newDebt) > 0 ? newDueDate : undefined,
-      notes: newNotes,
+      name: name.trim(),
+      phone: phone.trim(),
+      address: address.trim() || undefined,
+      openingDebt: Number(openingDebt) || 0,
+      dueDate: dueDate || undefined,
+      description: description.trim() || undefined,
     });
-    onNotify(`Mteja "${newName.trim()}" ameongezwa.`, 'success');
     setAddOpen(false);
-    setNewName('');
-    setNewPhone('');
-    setNewAddress('');
-    setNewDebt('');
-    setNewNotes('');
+    setName('');
+    setPhone('');
+    setAddress('');
+    setOpeningDebt('');
+    setDueDate('');
+    setDescription('');
+    onNotify('Mteja mpya ameongezwa kwenye orodha ya mikopo.', 'success');
   };
 
-  const openPaymentModal = (customer: Customer) => {
-    setPayTarget(customer);
-    setPayAmount(String(customer.balance));
-    setPayMethod('cash');
-    setPayRef('');
-    setPayNote('');
-  };
-
-  const handleRecordPayment = (e: FormEvent) => {
+  const handlePayDebt = (e: FormEvent) => {
     e.preventDefault();
     if (!payTarget) return;
-    const amt = Number(payAmount);
-    if (!Number.isFinite(amt) || amt <= 0) {
-      onNotify('Ingiza kiasi sahihi cha malipo.', 'error');
+    const amt = Math.max(0, Number(payAmount) || 0);
+    if (amt <= 0) {
+      onNotify('Weka kiasi sahihi cha malipo.', 'error');
       return;
     }
-    onAddDebtPayment({
-      customerId: payTarget.id,
+    onAddDebtPayment(payTarget.id, {
       amount: amt,
       method: payMethod,
-      reference: payRef,
-      note: payNote,
+      reference: payRef.trim() || undefined,
     });
-    onNotify(
-      `Malipo ya ${formatCurrency(Math.min(amt, payTarget.balance), settings.currencySymbol)} kutoka kwa ${payTarget.name} yamerekodiwa.`,
-      'success',
-    );
+    onNotify(`Malipo ya ${formatCurrency(amt, sym)} kwa ${payTarget.name} yamehifadhiwa.`, 'success');
     setPayTarget(null);
+    setPayAmount('');
+    setPayRef('');
   };
 
-  const handleCopyReminder = async (c: Customer) => {
+  const handleCopyReminder = async (customer: Customer) => {
     const msg = [
-      `Habari ${c.name},`,
-      `Huu ni ukumbusho kutoka ${settings.shopName} kuhusu deni lako linalobaki la ${formatCurrency(c.balance, settings.currencySymbol)}.`,
-      c.lastDueDate ? `Tarehe ya mwisho ya malipo: ${formatDateSw(c.lastDueDate)}.` : '',
-      settings.phone ? `Kwa maelezo zaidi wasiliana nasi kupitia ${settings.phone}.` : '',
-      'Asante kwa ushirikiano wako.',
+      `Habari ${customer.name},`,
+      `Hii ni kumbusho la malipo kutoka ${settings.shopName}.`,
+      `Salio la deni lako ni ${formatCurrency(customer.balance, sym)}.`,
+      customer.lastDueDate ? `Tarehe ya ahadi: ${formatDateSw(customer.lastDueDate)}.` : '',
+      settings.phone ? `Kwa maelezo zaidi piga: ${settings.phone}.` : '',
+      'Asante sana!',
     ]
       .filter(Boolean)
       .join(' ');
-    const ok = await copyTextToClipboard(msg);
+    const ok = await copyText(msg);
     onNotify(
-      ok ? 'Ujumbe wa ukumbusho umenakiliwa!' : 'Imeshindikana kunakili ujumbe.',
+      ok ? 'Ujumbe wa ukumbusho umenakiliwa kwa WhatsApp/SMS.' : 'Imeshindikana kunakili ujumbe.',
       ok ? 'success' : 'error',
     );
   };
 
-  const handleExportCsv = () => {
+  const handleExport = () => {
     downloadCsv(
-      'wateja-waliokopa.csv',
-      ['Jina la Mteja', 'Simu', 'Anwani', 'Jumla ya Mkopo', 'Amelipa', 'Baki', 'Tarehe ya Mwisho', 'Hali'],
-      filtered.map((c) => {
-        const status =
-          c.balance === 0
-            ? 'Amemaliza'
-            : isOverdue(c.lastDueDate)
-              ? 'Imechelewa'
-              : c.totalPaid > 0
-                ? 'Amelipa Nusu'
-                : 'Haijalipwa';
-        return [
-          c.name,
-          c.phone,
-          c.address || '',
-          c.totalDebt,
-          c.totalPaid,
-          c.balance,
-          c.lastDueDate || '',
-          status,
-        ];
-      }),
+      `mikopo-salvius-${todayIsoDate()}.csv`,
+      ['Jina', 'Simu', 'Jumla ya Deni', 'Amelipa', 'Salio', 'Tarehe ya Mwisho'],
+      filtered.map((c) => [
+        c.name,
+        c.phone,
+        c.totalDebt,
+        c.totalPaid,
+        c.balance,
+        c.lastDueDate || '',
+      ]),
     );
-    onNotify('Faili la CSV la madeni limepakuliwa.', 'info');
+    onNotify('Orodha ya mikopo (CSV) imepakuliwa.', 'success');
   };
 
+  const liveStatement = statementTarget
+    ? customers.find((c) => c.id === statementTarget.id) || statementTarget
+    : null;
+
   return (
-    <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+    <div className="max-w-[1320px] mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#112233] tracking-tight">
+          <h1 className="font-display text-2xl font-extrabold text-[#112233]">
             Wateja Waliokopa
           </h1>
-          <p className="text-sm text-[#4C6272] mt-1">
-            Fuatilia orodha ya wadaiwa, pokea malipo ya madeni na tuma taarifa kwa urahisi.
+          <p className="text-sm text-[#4C6272] mt-0.5">
+            Fuatilia madeni ya wateja, rekodi malipo na tuma ukumbusho.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={handleExportCsv}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-white border border-[#CBD8CE] hover:border-[#2364A0] text-[#112233] text-sm font-medium cursor-pointer whitespace-nowrap shrink-0"
+            onClick={handleExport}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-[#F5F9F6] border border-[#CBD8CE] text-xs font-semibold text-[#112233] cursor-pointer whitespace-nowrap"
           >
-            <Download className="w-4 h-4" />
+            <ArrowDownToLine className="w-3.5 h-3.5" />
             Pakua CSV
           </button>
           <button
             type="button"
             onClick={() => setAddOpen(true)}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#2364A0] hover:bg-[#194A78] text-white text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2364A0] hover:bg-[#194A78] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" />
             Ongeza Mteja / Deni
@@ -224,63 +203,54 @@ export function CreditCustomersView({
         </div>
       </div>
 
-      {/* KPI Strip */}
-      <div className="bg-white border border-[#D4E0D7] rounded-xl grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[#E3ECE5]">
-        <div className="p-5">
-          <p className="text-xs font-medium text-[#4C6272]">Jumla Inayodaiwa</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#B45309] mt-1">
-            {formatCurrency(summary.totalBalance, settings.currencySymbol)}
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="bg-white border border-[#D4E0D7] rounded-xl p-4">
+          <p className="text-xs text-[#4C6272]">Jumla ya Mikopo Yote</p>
+          <p className="font-mono tabular-nums text-xl font-bold text-[#112233] mt-1">
+            {formatCurrency(totalDebt, sym)}
           </p>
         </div>
-        <div className="p-5">
-          <p className="text-xs font-medium text-[#4C6272]">Jumla Iliyokwishalipwa</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#166534] mt-1">
-            {formatCurrency(summary.totalPaid, settings.currencySymbol)}
+        <div className="bg-white border border-[#D4E0D7] rounded-xl p-4">
+          <p className="text-xs text-[#4C6272]">Jumla Iliyolipwa</p>
+          <p className="font-mono tabular-nums text-xl font-bold text-[#166534] mt-1">
+            {formatCurrency(totalPaid, sym)}
           </p>
         </div>
-        <div className="p-5">
-          <p className="text-xs font-medium text-[#4C6272]">Wateja Wenye Deni</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#112233] mt-1">
-            {summary.owingCount}
-          </p>
-        </div>
-        <div className="p-5">
-          <p className="text-xs font-medium text-[#4C6272]">Madeni Yaliyochelewa</p>
-          <p className="font-mono tabular-nums text-2xl font-semibold text-[#B91C1C] mt-1">
-            {summary.overdueCount}
+        <div className="bg-white border border-[#D4E0D7] rounded-xl p-4">
+          <p className="text-xs text-[#4C6272]">Salio Linalodaiwa</p>
+          <p className="font-mono tabular-nums text-xl font-bold text-[#B45309] mt-1">
+            {formatCurrency(totalBalance, sym)}
           </p>
         </div>
       </div>
 
-      {/* Search & Filter */}
-      <div className="bg-white border border-[#D4E0D7] rounded-xl p-4 flex flex-col lg:flex-row gap-3 items-stretch lg:items-center justify-between">
+      <div className="bg-white border border-[#D4E0D7] rounded-xl p-4 flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
           <Search className="w-4 h-4 text-[#4C6272] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Tafuta jina la mteja, namba ya simu au anwani..."
-            className="w-full pl-9 pr-4 py-2 text-sm bg-[#F8FAF8] border border-[#CBD8CE] rounded-lg focus:bg-white focus:border-[#2364A0] outline-none"
+            placeholder="Tafuta jina au namba ya simu..."
+            className="w-full pl-9 pr-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none focus:border-[#2364A0]"
           />
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-[#EBF2EC] rounded-lg w-fit">
+        <div className="flex items-center gap-1 p-1 bg-[#F2F7F3] rounded-lg shrink-0">
           {(
             [
-              ['all', `Wote (${customers.length})`],
-              ['owing', `Wenye Deni (${summary.owingCount})`],
-              ['overdue', `Yaliyochelewa (${summary.overdueCount})`],
-              ['settled', 'Waliomaliza'],
-            ] as [DebtFilter, string][]
-          ).map(([id, label]) => (
+              ['all', 'Wote'],
+              ['owing', 'Wenye Deni'],
+              ['cleared', 'Wamemaliza'],
+            ] as const
+          ).map(([val, label]) => (
             <button
-              key={id}
+              key={val}
               type="button"
-              onClick={() => setFilter(id)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md cursor-pointer transition-colors whitespace-nowrap ${
-                filter === id
-                  ? 'bg-white text-[#112233] shadow-sm font-semibold'
+              onClick={() => setStatusFilter(val)}
+              className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer whitespace-nowrap ${
+                statusFilter === val
+                  ? 'bg-white text-[#194A78] shadow-xs'
                   : 'text-[#4C6272] hover:text-[#112233]'
               }`}
             >
@@ -290,77 +260,87 @@ export function CreditCustomersView({
         </div>
       </div>
 
-      {/* Customers Table */}
       <div className="bg-white border border-[#D4E0D7] rounded-xl overflow-hidden">
-        {filtered.length === 0 ? (
-          <div className="p-12 text-center">
-            <p className="font-display text-lg font-bold text-[#112233]">
-              Hakuna wateja waliopatikana
-            </p>
-            <p className="text-sm text-[#4C6272] mt-1">
-              Wateja wa mkopo huongezeka kiotomatiki unapofanya mauzo ya mkopo au unaweza kuongeza
-              hapa.
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b border-[#D4E0D7] bg-[#F5F9F6] text-[#4C6272] text-xs font-semibold">
-                  <th className="text-left px-4 py-3">Mteja</th>
-                  <th className="text-right px-4 py-3">Jumla ya Mkopo</th>
-                  <th className="text-right px-4 py-3">Amelipa</th>
-                  <th className="text-right px-4 py-3">Baki ya Deni</th>
-                  <th className="text-left px-4 py-3">Tarehe ya Mwisho</th>
-                  <th className="text-left px-4 py-3">Hali</th>
-                  <th className="text-right px-4 py-3">Vitendo</th>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[#F5F9F6] border-b border-[#D4E0D7] text-[11px] font-bold text-[#4C6272]">
+                <th className="py-3 px-4">Mteja</th>
+                <th className="py-3 px-4 text-right">Deni Lote</th>
+                <th className="py-3 px-4 text-right">Amelipa</th>
+                <th className="py-3 px-4 text-right">Salio</th>
+                <th className="py-3 px-4">Tarehe ya Ahadi</th>
+                <th className="py-3 px-4 text-right">Hatua</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E6EEE8] text-sm">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-12 text-center text-sm text-[#4C6272]">
+                    Hakuna wateja wa mkopo waliopatikana.
+                  </td>
                 </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E7EFE9]">
-                {filtered.map((c) => {
-                  const overdue = c.balance > 0 && isOverdue(c.lastDueDate);
-                  const statusLabel =
-                    c.balance === 0
-                      ? 'Amemaliza'
-                      : overdue
-                        ? 'Imechelewa'
-                        : c.totalPaid > 0
-                          ? 'Amelipa Nusu'
-                          : 'Haijalipwa';
-                  const statusColor =
-                    c.balance === 0
-                      ? 'text-[#166534] font-semibold'
-                      : overdue
-                        ? 'text-[#B91C1C] font-semibold'
-                        : 'text-[#B45309] font-semibold';
-
-                  return (
-                    <tr key={c.id} className="hover:bg-[#F8FBF9]">
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-[#112233]">{c.name}</div>
-                        <div className="text-xs text-[#4C6272] mt-0.5 font-mono">
-                          {c.phone || 'Hakuna simu'}
-                          {c.address ? ` · ${c.address}` : ''}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#4C6272] whitespace-nowrap">
-                        {formatCurrency(c.totalDebt, settings.currencySymbol)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums text-[#166534] whitespace-nowrap">
-                        {formatCurrency(c.totalPaid, settings.currencySymbol)}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono tabular-nums font-bold text-[#112233] whitespace-nowrap">
-                        {formatCurrency(c.balance, settings.currencySymbol)}
-                      </td>
-                      <td className="px-4 py-3 font-mono tabular-nums text-xs text-[#4C6272] whitespace-nowrap">
-                        {c.balance > 0 && c.lastDueDate ? formatDateSw(c.lastDueDate) : '—'}
-                      </td>
-                      <td className={`px-4 py-3 text-xs whitespace-nowrap ${statusColor}`}>
-                        {statusLabel}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
+              ) : (
+                filtered.map((c) => (
+                  <tr key={c.id} className="hover:bg-[#F9FCFA]">
+                    <td className="py-3 px-4">
+                      <p className="font-semibold text-[#112233]">{c.name}</p>
+                      <p className="text-xs text-[#4C6272]">
+                        {c.phone || 'Hakuna simu'}
+                        {c.address ? ` · ${c.address}` : ''}
+                      </p>
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-xs">
+                      {formatCurrency(c.totalDebt, sym)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-xs text-[#166534]">
+                      {formatCurrency(c.totalPaid, sym)}
+                    </td>
+                    <td className="py-3 px-4 text-right font-mono tabular-nums text-xs font-bold">
+                      <span className={c.balance > 0 ? 'text-[#B45309]' : 'text-[#166534]'}>
+                        {formatCurrency(c.balance, sym)}
+                      </span>
+                    </td>
+                    <td className="py-3 px-4 text-xs text-[#4C6272]">
+                      {c.lastDueDate ? formatDateSw(c.lastDueDate) : '-'}
+                    </td>
+                    <td className="py-3 px-4">
+                      <div className="flex items-center justify-end gap-1">
+                        {c.balance > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPayTarget(c);
+                              setPayAmount(String(c.balance));
+                              setPayMethod('cash');
+                              setPayRef('');
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#E3F5E8] hover:bg-[#166534] text-[#14532D] hover:text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            <Banknote className="w-3.5 h-3.5" />
+                            Lipa
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setStatementTarget(c)}
+                          title="Taarifa ya Deni"
+                          className="p-1.5 rounded-md text-[#194A78] hover:bg-[#E8F1F9] cursor-pointer"
+                        >
+                          <FileText className="w-4 h-4" />
+                        </button>
+                        {c.balance > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => handleCopyReminder(c)}
+                            title="Nakili Ukumbusho"
+                            className="p-1.5 rounded-md text-[#4C6272] hover:bg-[#F2F7F3] cursor-pointer"
+                          >
+                            <Copy className="w-4 h-4" />
+                          </button>
+                        )}
                         {confirmDeleteId === c.id ? (
-                          <div className="inline-flex items-center gap-2">
+                          <div className="inline-flex items-center gap-1 pl-1">
                             <button
                               type="button"
                               onClick={() => {
@@ -368,176 +348,138 @@ export function CreditCustomersView({
                                 setConfirmDeleteId(null);
                                 onNotify(`Mteja "${c.name}" amefutwa.`, 'info');
                               }}
-                              className="px-2.5 py-1 text-xs font-semibold text-white bg-[#B91C1C] rounded cursor-pointer"
+                              className="px-2 py-1 text-[11px] font-semibold bg-[#B91C1C] text-white rounded cursor-pointer"
                             >
                               Futa
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(null)}
-                              className="text-xs text-[#4C6272] cursor-pointer"
+                              className="text-[11px] text-[#4C6272] cursor-pointer"
                             >
-                              Hapana
+                              Ghairi
                             </button>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center gap-1">
-                            {c.balance > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => openPaymentModal(c)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-[#166534] hover:bg-[#E6F4EA] rounded-md cursor-pointer"
-                              >
-                                <Banknote className="w-3.5 h-3.5" />
-                                Lipa
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setStatementCustomer(c)}
-                              title="Historia / Taarifa ya deni"
-                              className="p-1.5 text-[#194A78] hover:bg-[#E8F1F9] rounded-md cursor-pointer"
-                            >
-                              <FileText className="w-4 h-4" />
-                            </button>
-                            {c.balance > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => handleCopyReminder(c)}
-                                title="Nakili ujumbe wa ukumbusho"
-                                className="p-1.5 text-[#B45309] hover:bg-[#FEF3C7] rounded-md cursor-pointer"
-                              >
-                                <Copy className="w-4 h-4" />
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteId(c.id)}
-                              title="Futa mteja"
-                              className="p-1.5 text-[#B91C1C] hover:bg-[#FEE2E2] rounded-md cursor-pointer"
-                            >
-                              <Trash2 className="w-4 h-4" />
-                            </button>
-                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(c.id)}
+                            title="Futa"
+                            className="p-1.5 rounded-md text-[#B91C1C] hover:bg-[#FEE2E2] cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
                         )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
-      {/* Add Manual Customer Modal */}
+      {/* Add customer modal */}
       {addOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#D4E0D7] shadow-xl w-full max-w-md overflow-hidden my-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3ECE5] bg-[#F5F9F6]">
-              <h2 className="font-display text-lg font-bold text-[#112233]">
-                Ongeza Mteja / Deni la Awali
+        <div className="fixed inset-0 z-50 bg-[#112233]/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#CBD8CE] rounded-2xl shadow-xl w-full max-w-md">
+            <div className="px-5 py-4 border-b border-[#D4E0D7] flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-[#112233]">
+                Ongeza Mteja wa Mkopo
               </h2>
               <button
                 type="button"
                 onClick={() => setAddOpen(false)}
-                className="p-1.5 text-[#4C6272] hover:text-[#112233] cursor-pointer"
+                className="p-1 text-[#4C6272] cursor-pointer"
+                aria-label="Funga"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <form onSubmit={handleCreateCustomer} className="p-6 space-y-4">
+            <form onSubmit={handleAddCustomer} className="p-5 space-y-3.5">
               <div>
                 <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                  Jina Kamili la Mteja *
+                  Jina Kamili *
                 </label>
                 <input
                   type="text"
                   required
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none focus:border-[#2364A0]"
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                    Namba ya Simu
-                  </label>
+                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">Simu</label>
                   <input
                     type="text"
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    placeholder="07XX XXX XXX"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">Anwani</label>
+                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">
+                    Anuani / Mtaa
+                  </label>
                   <input
                     type="text"
-                    value={newAddress}
-                    onChange={(e) => setNewAddress(e.target.value)}
-                    placeholder="Mtaa / Wilaya"
+                    value={address}
+                    onChange={(e) => setAddress(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none"
                   />
                 </div>
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                    Deni la Awali ({settings.currencySymbol})
+                    Deni la Awali ({sym})
                   </label>
                   <input
                     type="number"
                     min="0"
-                    value={newDebt}
-                    onChange={(e) => setNewDebt(e.target.value)}
-                    placeholder="0"
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#CBD8CE] rounded-lg outline-none"
+                    value={openingDebt}
+                    onChange={(e) => setOpeningDebt(e.target.value)}
+                    className="w-full px-3 py-2 text-sm font-mono border border-[#CBD8CE] rounded-lg outline-none"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                    Tarehe ya Kulipa
+                    Tarehe ya Ahadi
                   </label>
                   <input
                     type="date"
-                    value={newDueDate}
-                    onChange={(e) => setNewDueDate(e.target.value)}
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
                     className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none"
                   />
                 </div>
               </div>
-
               <div>
-                <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                  Maelezo (Hiari)
-                </label>
+                <label className="block text-xs font-semibold text-[#4C6272] mb-1">Maelezo</label>
                 <input
                   type="text"
-                  value={newNotes}
-                  onChange={(e) => setNewNotes(e.target.value)}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  placeholder="Mfano: Bidhaa za mwezi"
                   className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none"
                 />
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E3ECE5]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E6EEE8]">
                 <button
                   type="button"
                   onClick={() => setAddOpen(false)}
-                  className="px-4 py-2 text-sm text-[#4C6272] cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-[#4C6272] cursor-pointer"
                 >
                   Ghairi
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-sm font-semibold text-white bg-[#2364A0] hover:bg-[#194A78] rounded-lg cursor-pointer"
+                  className="px-5 py-2 rounded-lg bg-[#2364A0] hover:bg-[#194A78] text-white text-xs font-bold cursor-pointer"
                 >
-                  Hifadhi Mteja
+                  Hifadhi
                 </button>
               </div>
             </form>
@@ -545,98 +487,81 @@ export function CreditCustomersView({
         </div>
       )}
 
-      {/* Record Payment Modal */}
+      {/* Pay debt modal */}
       {payTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-          <div className="bg-white rounded-xl border border-[#D4E0D7] shadow-xl w-full max-w-md overflow-hidden">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3ECE5] bg-[#F5F9F6]">
-              <h2 className="font-display text-lg font-bold text-[#112233]">Pokea Malipo ya Deni</h2>
+        <div className="fixed inset-0 z-50 bg-[#112233]/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#CBD8CE] rounded-2xl shadow-xl w-full max-w-md">
+            <div className="px-5 py-4 border-b border-[#D4E0D7] flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-[#112233]">
+                Pokea Malipo: {payTarget.name}
+              </h2>
               <button
                 type="button"
                 onClick={() => setPayTarget(null)}
-                className="p-1.5 text-[#4C6272] hover:text-[#112233] cursor-pointer"
+                className="p-1 text-[#4C6272] cursor-pointer"
+                aria-label="Funga"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <form onSubmit={handleRecordPayment} className="p-6 space-y-4">
-              <div className="bg-[#FFFBEB] border border-[#F5D08A] rounded-lg p-3.5 text-sm">
-                <p className="font-semibold text-[#112233]">{payTarget.name}</p>
-                <p className="text-xs text-[#92400E] mt-0.5 font-mono tabular-nums font-semibold">
-                  Deni linalobaki: {formatCurrency(payTarget.balance, settings.currencySymbol)}
-                </p>
-              </div>
-
+            <form onSubmit={handlePayDebt} className="p-5 space-y-3.5">
+              <p className="text-xs text-[#4C6272]">
+                Salio linalodaiwa:{' '}
+                <strong className="font-mono text-[#B45309]">
+                  {formatCurrency(payTarget.balance, sym)}
+                </strong>
+              </p>
               <div>
                 <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                  Kiasi Kilicholipwa ({settings.currencySymbol}) *
+                  Kiasi Anacholipa ({sym}) *
                 </label>
                 <input
                   type="number"
                   min="1"
-                  max={payTarget.balance}
                   required
                   value={payAmount}
                   onChange={(e) => setPayAmount(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#CBD8CE] rounded-lg focus:border-[#2364A0] outline-none"
+                  className="w-full px-3 py-2 text-sm font-mono border border-[#CBD8CE] rounded-lg outline-none focus:border-[#2364A0]"
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                    Njia ya Malipo
-                  </label>
-                  <select
-                    value={payMethod}
-                    onChange={(e) => setPayMethod(e.target.value as 'cash' | 'mobile' | 'bank')}
-                    className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg bg-white outline-none"
-                  >
-                    <option value="cash">Taslimu</option>
-                    <option value="mobile">Simu</option>
-                    <option value="bank">Benki</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                    Kumbukumbu (Hiari)
-                  </label>
-                  <input
-                    type="text"
-                    value={payRef}
-                    onChange={(e) => setPayRef(e.target.value)}
-                    placeholder="MPESA-..."
-                    className="w-full px-3 py-2 text-sm font-mono border border-[#CBD8CE] rounded-lg outline-none"
-                  />
-                </div>
-              </div>
-
               <div>
                 <label className="block text-xs font-semibold text-[#4C6272] mb-1">
-                  Maelezo (Hiari)
+                  Njia ya Malipo
+                </label>
+                <select
+                  value={payMethod}
+                  onChange={(e) => setPayMethod(e.target.value as typeof payMethod)}
+                  className="w-full px-3 py-2 text-sm bg-white border border-[#CBD8CE] rounded-lg outline-none"
+                >
+                  <option value="cash">Taslimu</option>
+                  <option value="mobile">Simu</option>
+                  <option value="bank">Benki</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#4C6272] mb-1">
+                  Kumbukumbu (Hiari)
                 </label>
                 <input
                   type="text"
-                  value={payNote}
-                  onChange={(e) => setPayNote(e.target.value)}
+                  value={payRef}
+                  onChange={(e) => setPayRef(e.target.value)}
                   className="w-full px-3 py-2 text-sm border border-[#CBD8CE] rounded-lg outline-none"
                 />
               </div>
-
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#E3ECE5]">
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#E6EEE8]">
                 <button
                   type="button"
                   onClick={() => setPayTarget(null)}
-                  className="px-4 py-2 text-sm text-[#4C6272] cursor-pointer"
+                  className="px-4 py-2 text-xs font-semibold text-[#4C6272] cursor-pointer"
                 >
                   Ghairi
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 text-sm font-semibold text-white bg-[#166534] hover:bg-[#14532D] rounded-lg cursor-pointer"
+                  className="px-5 py-2 rounded-lg bg-[#166534] hover:bg-[#14532D] text-white text-xs font-bold cursor-pointer"
                 >
-                  Rekodi Malipo
+                  Hifadhi Malipo
                 </button>
               </div>
             </form>
@@ -644,125 +569,92 @@ export function CreditCustomersView({
         </div>
       )}
 
-      {/* Statement Modal */}
-      {statementCustomer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 overflow-y-auto">
-          <div className="bg-white rounded-xl border border-[#D4E0D7] shadow-xl w-full max-w-xl overflow-hidden my-auto">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-[#E3ECE5] bg-[#F5F9F6]">
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#112233]">
-                  Taarifa ya Deni · {statementCustomer.name}
-                </h2>
-                <p className="text-xs text-[#4C6272] font-mono">
-                  {statementCustomer.phone || 'Hakuna namba ya simu'}
-                </p>
-              </div>
+      {/* Statement modal */}
+      {liveStatement && (
+        <div className="fixed inset-0 z-50 bg-[#112233]/50 flex items-center justify-center p-4">
+          <div className="bg-white border border-[#CBD8CE] rounded-2xl shadow-xl w-full max-w-xl max-h-[88vh] overflow-y-auto">
+            <div className="px-5 py-4 border-b border-[#D4E0D7] flex items-center justify-between">
+              <h2 className="font-display text-base font-bold text-[#112233]">
+                Taarifa ya Deni · {liveStatement.name}
+              </h2>
               <button
                 type="button"
-                onClick={() => setStatementCustomer(null)}
-                className="p-1.5 text-[#4C6272] hover:text-[#112233] cursor-pointer"
+                onClick={() => setStatementTarget(null)}
+                className="p-1 text-[#4C6272] cursor-pointer"
+                aria-label="Funga"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-
-            <div className="p-6 space-y-5 max-h-[75vh] overflow-y-auto">
-              <div className="grid grid-cols-3 gap-3 bg-[#F2F7F3] rounded-lg p-3.5 text-center">
+            <div className="p-5 space-y-5 text-xs">
+              <div className="grid grid-cols-3 gap-3 bg-[#F5F9F6] border border-[#D4E0D7] rounded-xl p-3.5">
                 <div>
-                  <p className="text-xs text-[#4C6272]">Mkopo Wote</p>
-                  <p className="font-mono tabular-nums text-sm font-bold text-[#112233]">
-                    {formatCurrency(statementCustomer.totalDebt, settings.currencySymbol)}
+                  <p className="text-[#4C6272]">Deni Lote</p>
+                  <p className="font-mono font-bold text-sm mt-0.5">
+                    {formatCurrency(liveStatement.totalDebt, sym)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#4C6272]">Amelipa</p>
-                  <p className="font-mono tabular-nums text-sm font-bold text-[#166534]">
-                    {formatCurrency(statementCustomer.totalPaid, settings.currencySymbol)}
+                  <p className="text-[#4C6272]">Amelipa</p>
+                  <p className="font-mono font-bold text-sm text-[#166534] mt-0.5">
+                    {formatCurrency(liveStatement.totalPaid, sym)}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs text-[#4C6272]">Baki</p>
-                  <p className="font-mono tabular-nums text-sm font-bold text-[#B45309]">
-                    {formatCurrency(statementCustomer.balance, settings.currencySymbol)}
+                  <p className="text-[#4C6272]">Salio</p>
+                  <p className="font-mono font-bold text-sm text-[#B45309] mt-0.5">
+                    {formatCurrency(liveStatement.balance, sym)}
                   </p>
                 </div>
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold text-[#4C6272] mb-2">
-                  Historia ya Mikopo ({statementCustomer.entries.length})
-                </h3>
-                {statementCustomer.entries.length === 0 ? (
-                  <p className="text-xs text-[#4C6272]">Hakuna rekodi za mkopo.</p>
+                <h3 className="font-display font-bold text-sm mb-2">Historia ya Mikopo</h3>
+                {liveStatement.entries.length === 0 ? (
+                  <p className="text-[#4C6272]">Hakuna rekodi za mkopo.</p>
                 ) : (
-                  <ul className="divide-y divide-[#E7EFE9] border border-[#E3ECE5] rounded-lg">
-                    {statementCustomer.entries.map((entry) => (
-                      <li key={entry.id} className="px-3.5 py-2.5 flex justify-between text-xs gap-3">
+                  <div className="divide-y divide-[#E6EEE8] border border-[#D4E0D7] rounded-lg">
+                    {liveStatement.entries.map((entry) => (
+                      <div key={entry.id} className="p-3 flex items-center justify-between gap-3">
                         <div>
-                          <div className="font-medium text-[#112233]">{entry.description}</div>
-                          <div className="text-[#4C6272] font-mono">
+                          <p className="font-semibold text-[#112233]">{entry.description}</p>
+                          <p className="text-[11px] text-[#4C6272]">
                             {formatDateTimeSw(entry.date)}
-                          </div>
+                            {entry.receiptNo ? ` · ${entry.receiptNo}` : ''}
+                          </p>
                         </div>
-                        <span
-                          className={`font-mono tabular-nums font-semibold whitespace-nowrap ${
-                            entry.amount < 0 ? 'text-[#166534]' : 'text-[#112233]'
-                          }`}
-                        >
-                          {formatCurrency(entry.amount, settings.currencySymbol)}
+                        <span className="font-mono font-bold text-[#B45309] shrink-0">
+                          {formatCurrency(entry.amount, sym)}
                         </span>
-                      </li>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 )}
               </div>
 
               <div>
-                <h3 className="text-xs font-semibold text-[#4C6272] mb-2">
-                  Historia ya Malipo ({statementCustomer.payments.length})
-                </h3>
-                {statementCustomer.payments.length === 0 ? (
-                  <p className="text-xs text-[#4C6272]">Hajafanya malipo bado.</p>
+                <h3 className="font-display font-bold text-sm mb-2">Historia ya Malipo</h3>
+                {liveStatement.payments.length === 0 ? (
+                  <p className="text-[#4C6272]">Bado hajafanya malipo.</p>
                 ) : (
-                  <ul className="divide-y divide-[#E7EFE9] border border-[#E3ECE5] rounded-lg">
-                    {statementCustomer.payments.map((pay) => (
-                      <li key={pay.id} className="px-3.5 py-2.5 flex justify-between text-xs gap-3">
+                  <div className="divide-y divide-[#E6EEE8] border border-[#D4E0D7] rounded-lg">
+                    {liveStatement.payments.map((pay) => (
+                      <div key={pay.id} className="p-3 flex items-center justify-between gap-3">
                         <div>
-                          <div className="font-medium text-[#112233]">
-                            Malipo ({pay.method === 'cash' ? 'Taslimu' : pay.method === 'mobile' ? 'Simu' : 'Benki'})
-                          </div>
-                          <div className="text-[#4C6272] font-mono">
-                            {formatDateTimeSw(pay.date)}
+                          <p className="font-semibold text-[#112233]">
+                            {paymentMethodShort(pay.method)}
                             {pay.reference ? ` · ${pay.reference}` : ''}
-                            {pay.note ? ` · ${pay.note}` : ''}
-                          </div>
+                          </p>
+                          <p className="text-[11px] text-[#4C6272]">{formatDateTimeSw(pay.date)}</p>
                         </div>
-                        <span className="font-mono tabular-nums font-semibold text-[#166534] whitespace-nowrap">
-                          -{formatCurrency(pay.amount, settings.currencySymbol)}
+                        <span className="font-mono font-bold text-[#166534] shrink-0">
+                          {formatCurrency(pay.amount, sym)}
                         </span>
-                      </li>
+                      </div>
                     ))}
-                  </ul>
+                  </div>
                 )}
               </div>
-            </div>
-
-            <div className="flex justify-end gap-2 px-6 py-3.5 border-t border-[#E3ECE5] bg-[#F5F9F6]">
-              <button
-                type="button"
-                onClick={() => handleCopyReminder(statementCustomer)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-[#CBD8CE] text-xs font-semibold cursor-pointer"
-              >
-                <Copy className="w-3.5 h-3.5" />
-                Nakili Ukumbusho
-              </button>
-              <button
-                type="button"
-                onClick={() => setStatementCustomer(null)}
-                className="px-4 py-2 rounded-lg bg-[#2364A0] text-white text-xs font-semibold cursor-pointer"
-              >
-                Funga
-              </button>
             </div>
           </div>
         </div>

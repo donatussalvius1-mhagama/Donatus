@@ -32,12 +32,10 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
   const [noAccountsYet, setNoAccountsYet] = useState<boolean>(() => !hasAnyAccount(ownerName));
   const [logoError, setLogoError] = useState(false);
 
-  // Shared login / reset identifier
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  // Register fields
   const [fullName, setFullName] = useState('');
   const [regUsername, setRegUsername] = useState('');
   const [regPassword, setRegPassword] = useState('');
@@ -46,7 +44,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
   const [recoveryAnswer, setRecoveryAnswer] = useState('');
   const [regHint, setRegHint] = useState('');
 
-  // Reset fields
   const [resetAccount, setResetAccount] = useState<UserAccount | null>(null);
   const [resetNeedsAnswer, setResetNeedsAnswer] = useState(false);
   const [resetAnswer, setResetAnswer] = useState('');
@@ -54,7 +51,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [showResetHint, setShowResetHint] = useState(false);
 
-  // Feedback
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -244,7 +240,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
   return (
     <div className="min-h-screen bg-gradient-to-br from-[#EAF2F9] via-[#F2F7F3] to-[#E1ECF5] flex items-center justify-center p-4 sm:p-6">
       <div className="w-full max-w-[460px] bg-white border border-[#CBD8CE] rounded-2xl shadow-xl overflow-hidden">
-        {/* Brand logo header */}
         <div className="px-6 pt-5 pb-3 text-center">
           {!logoError ? (
             <img
@@ -261,7 +256,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
           )}
         </div>
 
-        {/* Framed header box matching reference layout */}
         <div className="mx-5 sm:mx-6 rounded-xl bg-[#F5F9FC] border border-[#D3E1EE] px-4 py-3.5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
@@ -303,7 +297,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
           </div>
         </div>
 
-        {/* Form body */}
         <div className="px-5 sm:px-6 pt-5 pb-6">
           {error && (
             <div
@@ -324,7 +317,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
             </div>
           )}
 
-          {/* LOGIN MODE */}
           {mode === 'login' && (
             <form onSubmit={handleLogin} className="space-y-4">
               {noAccountsYet && !error && (
@@ -427,7 +419,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
             </form>
           )}
 
-          {/* REGISTER MODE */}
           {mode === 'register' && (
             <form onSubmit={handleRegister} className="space-y-3.5">
               <div>
@@ -576,7 +567,6 @@ export function LockScreen({ shopName, ownerName, onAuthenticated }: LockScreenP
             </form>
           )}
 
-          {/* PASSWORD RESET MODE */}
           {mode === 'reset' && (
             <div className="space-y-4">
               {!resetAccount ? (

@@ -1,108 +1,96 @@
 import { PaymentMethod } from '../types/pos';
 
+export const DEFAULT_PRODUCT_CATEGORIES = [
+  'Vyakula',
+  'Vinywaji',
+  'Usafi & Sabuni',
+  'Nafaka & Unga',
+  'Vipodozi',
+  'Vifaa vya Nyumbani',
+  'Duka la Jumla',
+  'Nyingine',
+];
+
+export const DEFAULT_EXPENSE_CATEGORIES = [
+  'Manunuzi ya Stoo',
+  'Kodi ya Pango',
+  'Umeme & Maji',
+  'Usafiri & Mizigo',
+  'Mishahara / Posho',
+  'Mawasiliano & Mtandao',
+  'Matengenezo',
+  'Nyingine',
+];
+
+export const PRODUCT_UNITS = ['Pcs', 'Kg', 'Lita', 'Pakiti', 'Katoni', 'Mfuko', 'Chupa', 'Sanduku'];
+
 export function formatCurrency(amount: number, symbol = 'TSh'): string {
   const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
-  const formatted = new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 0,
-  }).format(Math.abs(safe));
-  return safe < 0 ? `-${symbol} ${formatted}` : `${symbol} ${formatted}`;
+  return `${symbol} ${safe.toLocaleString('en-US')}`;
 }
 
 export function formatNumber(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
-  return new Intl.NumberFormat('en-US', {
-    maximumFractionDigits: 2,
-  }).format(safe);
+  return safe.toLocaleString('en-US');
 }
 
-export function formatDateSw(isoOrDate: string): string {
-  if (!isoOrDate) return '—';
-  const date = new Date(isoOrDate.length === 10 ? `${isoOrDate}T00:00:00` : isoOrDate);
-  if (Number.isNaN(date.getTime())) return isoOrDate;
-  const months = [
-    'Jan',
-    'Feb',
-    'Mac',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Ago',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-  const day = String(date.getDate()).padStart(2, '0');
-  const month = months[date.getMonth()];
-  const year = date.getFullYear();
-  return `${day} ${month} ${year}`;
-}
-
-export function formatDateTimeSw(iso: string): string {
-  if (!iso) return '—';
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  const hours = String(date.getHours()).padStart(2, '0');
-  const mins = String(date.getMinutes()).padStart(2, '0');
-  return `${formatDateSw(iso)}, ${hours}:${mins}`;
-}
-
-export function toDateInputValue(date: Date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
+export function todayIsoDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
   return `${y}-${m}-${d}`;
 }
 
-export function isSameDay(isoOrDate: string, target: Date = new Date()): boolean {
-  const date = new Date(isoOrDate.length === 10 ? `${isoOrDate}T00:00:00` : isoOrDate);
-  if (Number.isNaN(date.getTime())) return false;
-  return (
-    date.getFullYear() === target.getFullYear() &&
-    date.getMonth() === target.getMonth() &&
-    date.getDate() === target.getDate()
-  );
+export function isoDateFromOffset(daysOffset: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + daysOffset);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
-export function isInDaysRange(isoOrDate: string, days: number): boolean {
-  const date = new Date(isoOrDate.length === 10 ? `${isoOrDate}T00:00:00` : isoOrDate);
-  if (Number.isNaN(date.getTime())) return false;
-  const now = new Date();
-  now.setHours(23, 59, 59, 999);
-  const start = new Date();
-  start.setDate(start.getDate() - (days - 1));
-  start.setHours(0, 0, 0, 0);
-  return date >= start && date <= now;
+export function toLocalDateKey(isoOrDate: string): string {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)) return isoOrDate;
+  const d = new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return isoOrDate.slice(0, 10);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
 }
 
-export function isThisMonth(isoOrDate: string): boolean {
-  const date = new Date(isoOrDate.length === 10 ? `${isoOrDate}T00:00:00` : isoOrDate);
-  if (Number.isNaN(date.getTime())) return false;
-  const now = new Date();
-  return date.getFullYear() === now.getFullYear() && date.getMonth() === now.getMonth();
+export function formatDateSw(isoOrDate: string): string {
+  const d = /^\d{4}-\d{2}-\d{2}$/.test(isoOrDate)
+    ? new Date(`${isoOrDate}T12:00:00`)
+    : new Date(isoOrDate);
+  if (Number.isNaN(d.getTime())) return isoOrDate;
+  return d.toLocaleDateString('sw-TZ', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  });
 }
 
-export function isThisYear(isoOrDate: string): boolean {
-  const date = new Date(isoOrDate.length === 10 ? `${isoOrDate}T00:00:00` : isoOrDate);
-  if (Number.isNaN(date.getTime())) return false;
-  const now = new Date();
-  return date.getFullYear() === now.getFullYear();
-}
-
-export function isOverdue(dueDate?: string): boolean {
-  if (!dueDate) return false;
-  const due = new Date(`${dueDate.slice(0, 10)}T23:59:59`);
-  if (Number.isNaN(due.getTime())) return false;
-  return due.getTime() < Date.now();
+export function formatDateTimeSw(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleString('sw-TZ', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 export function paymentMethodLabel(method: PaymentMethod): string {
   switch (method) {
     case 'cash':
-      return 'Taslimu';
+      return 'Taslimu (Cash)';
     case 'mobile':
-      return 'Simu (M-Pesa/Tigo)';
+      return 'Simu (M-Pesa/Tigo/Airtel)';
     case 'bank':
       return 'Benki / Kadi';
     case 'credit':
@@ -110,7 +98,7 @@ export function paymentMethodLabel(method: PaymentMethod): string {
   }
 }
 
-export function shortPaymentMethodLabel(method: PaymentMethod): string {
+export function paymentMethodShort(method: PaymentMethod): string {
   switch (method) {
     case 'cash':
       return 'Taslimu';
@@ -127,28 +115,19 @@ export function generateId(prefix: string): string {
   return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 }
 
-export function formatReceiptNo(seq: number): string {
-  return `SV-${String(seq).padStart(5, '0')}`;
+export function formatReceiptNumber(seq: number): string {
+  return `DS-${String(seq).padStart(5, '0')}`;
 }
 
-export function downloadCsv(
-  filename: string,
-  headers: string[],
-  rows: (string | number | undefined | null)[][],
-): void {
-  const escapeCell = (val: string | number | undefined | null) => {
-    const str = val === null || val === undefined ? '' : String(val);
-    if (/[",\n\r]/.test(str)) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-  const csvContent =
-    '\uFEFF' +
-    [headers.map(escapeCell).join(','), ...rows.map((r) => r.map(escapeCell).join(','))].join(
-      '\r\n',
-    );
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+export function isWithinRange(dateValue: string, startDate: string, endDate: string): boolean {
+  const key = toLocalDateKey(dateValue);
+  if (startDate && key < startDate) return false;
+  if (endDate && key > endDate) return false;
+  return true;
+}
+
+export function downloadFile(filename: string, content: string, mimeType: string): void {
+  const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -160,60 +139,49 @@ export function downloadCsv(
 }
 
 export function downloadJson(filename: string, data: unknown): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = filename;
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
+  downloadFile(filename, JSON.stringify(data, null, 2), 'application/json;charset=utf-8');
 }
 
-export function copyTextToClipboard(text: string): Promise<boolean> {
-  if (navigator.clipboard?.writeText) {
-    return navigator.clipboard
-      .writeText(text)
-      .then(() => true)
-      .catch(() => fallbackCopy(text));
+function escapeCsvCell(value: unknown): string {
+  const text = String(value ?? '');
+  if (/[",\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
   }
-  return Promise.resolve(fallbackCopy(text));
+  return text;
 }
 
-function fallbackCopy(text: string): boolean {
+export function downloadCsv(
+  filename: string,
+  headers: string[],
+  rows: (string | number | undefined | null)[][],
+): void {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((r) => r.map(escapeCsvCell).join(',')),
+  ];
+  downloadFile(filename, `\uFEFF${lines.join('\n')}`, 'text/csv;charset=utf-8');
+}
+
+export async function copyText(text: string): Promise<boolean> {
   try {
-    const textarea = document.createElement('textarea');
-    textarea.value = text;
-    textarea.style.position = 'fixed';
-    textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
-    textarea.focus();
-    textarea.select();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // Fallback below
+  }
+  try {
+    const area = document.createElement('textarea');
+    area.value = text;
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
     const ok = document.execCommand('copy');
-    document.body.removeChild(textarea);
+    document.body.removeChild(area);
     return ok;
   } catch {
     return false;
   }
 }
-
-export const DEFAULT_PRODUCT_CATEGORIES = [
-  'Vyakula',
-  'Vinywaji',
-  'Usafi',
-  'Vifaa vya Nyumbani',
-  'Huduma & Simu',
-  'Mengineyo',
-];
-
-export const DEFAULT_EXPENSE_CATEGORIES = [
-  'Kodi ya Pango',
-  'Umeme na Maji',
-  'Usafiri na Mizigo',
-  'Mishahara na Posho',
-  'Manunuzi ya Stoo',
-  'Matengenezo',
-  'Mawasiliano / Vocha',
-  'Mengineyo',
-];
